@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="apple-mobile-web-app-title" content="Ficha de ergometria">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Ficha de ergometria</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#193631;font:16px/1.45 system-ui,-apple-system,sans-serif}main{max-width:720px;margin:auto;padding:24px 16px max(40px,env(safe-area-inset-bottom))}header{border-top:4px solid #117264;padding:18px 2px}h1{font-size:clamp(28px,5vw,42px);margin:0;letter-spacing:-.045em}h2{margin:0 0 14px;font-size:19px}section{background:white;border:1px solid #d8e2dd;border-radius:14px;margin:0 0 12px;padding:18px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.wide{grid-column:1/-1}label{display:grid;gap:4px;font-size:14px;font-weight:600;min-width:0}input,select,textarea,button{font:inherit;font-size:16px;color:inherit}input,select,textarea{width:100%;min-width:0;padding:10px;border:1px solid #acbeb7;border-radius:7px;background:white}textarea{resize:vertical}button{padding:12px 16px;border-radius:8px;border:1px solid #aabfb6;background:white;cursor:pointer}button.primary{background:#125e51;color:white;border-color:#125e51;font-weight:650}.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px}.checks label{display:flex;align-items:center;gap:10px;min-height:43px}.checks input{width:20px;height:20px;accent-color:#125e51}fieldset{margin:0 0 10px;padding:10px;border:1px solid #dae3df;border-radius:8px}legend{padding:0 4px;font-size:14px}.actions{display:flex;flex-wrap:wrap;gap:8px}#status{font-weight:600}small{display:block;margin:0 0 10px}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #26877d} [hidden]{display:none!important}@media(max-width:375px){.grid{grid-template-columns:1fr}}
+</style></head>
+<body><main><header><h1>Ficha de ergometria</h1></header>
+<form id="form" autocomplete="off">
+<section><h2>Paciente</h2><div class="grid">
+<label>Nome<input name="nome" required autocapitalize="words"></label><label>Sobrenome<input name="sobrenome" required autocapitalize="words"></label>
+<label>Nascimento<input name="nascimento" type="date" required></label><label>Sexo<select name="sexo"><option value="">Não informado</option><option>Masculino</option><option>Feminino</option></select></label>
+<label>WhatsApp<input name="telefone" type="tel"></label><label>ID no Cubestress<input name="id"></label><label>Peso (kg)<input name="peso" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?"></label><label>Altura (cm)<input name="altura" inputmode="decimal" placeholder="Ex. 170" pattern="[0-9]+([.,][0-9]+)?"></label>
+</div></section><section><h2>Antecedentes</h2><small>Marque o que se aplica ao paciente.</small><div class="checks" id="checks"></div><label>Parentesco ou detalhes<input id="family"></label></section>
+<section><h2>Medicamentos em uso</h2><div id="meds"></div><button type="button" id="add">Adicionar medicamento</button></section>
+<section><h2>Alergias e observações</h2><div class="grid"><label>Alergias<textarea id="allergies" rows="2"></textarea></label><label>Observações<textarea id="notes" rows="2"></textarea></label></div></section>
+<div class="actions"><button class="primary" type="submit" id="send">Compartilhar ficha</button><button type="button" id="copy">Copiar para WhatsApp</button></div>
+<p id="status" role="status"></p><label id="manual" hidden>Copie a mensagem abaixo e cole no WhatsApp<textarea readonly rows="5"></textarea></label>
+</form></main>
+<script>
+const byId=id=>document.getElementById(id);
+const form=byId('form');
+const local=location.hostname==='127.0.0.1' && location.pathname.length>30;
+if(local) byId('send').textContent='Enviar para a fila';
+const conditions={hipertensao:'Hipertensão',hiperlipidemia:'Hiperlipidemia',diabetes:'Diabetes',fumante:'Fumante',angina:'Angina',infarto:'Infarto',marcapasso:'Marcapasso',cateterismo:'Cateterismo cardíaco',bypass:'Bypass (ponte de safena)',historico_familiar:'Doença do coração na família'};
+for(const [key,label] of Object.entries(conditions)){
+ const row=document.createElement('label'), box=document.createElement('input');
+ box.type='checkbox';box.name=key;box.value='Sim';row.append(box,label);byId('checks').append(row);
+}
+function addMed(){
+ const line=document.createElement('fieldset'), n=byId('meds').children.length+1;
+ line.innerHTML='<legend>Medicamento '+n+'</legend><div class="grid"><label>Nome<input></label><label>Dose<input></label><label>Horários<input></label><label>Para que usa<input></label></div>';
+ byId('meds').append(line);
+}
+byId('add').onclick=addMed;addMed();
+let id=null;
+form.oninput=()=>{id=null;byId('manual').hidden=true;byId('status').textContent=''};
+function make(){
+ const data=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]).filter(([k,v])=>v));
+ data.nascimento=data.nascimento.split('-').reverse().join('/');
+ const meds=[];
+ for(const row of byId('meds').children){
+  const [name,dose,timing,why]=[...row.querySelectorAll('input')].map(e=>e.value.trim());
+  if(!name && (dose||timing||why))throw Error('Informe o nome do medicamento.');
+  if(name)meds.push([name,dose,timing,why].filter(Boolean).join(' · '));
+ }
+ if(meds.length)data.medicamentos=meds.join('; ');
+ const extra=[];
+ if(data.marcapasso){extra.push('Marcapasso assinalado. Conferir tipo no Cubestress.');delete data.marcapasso}
+ for(const [key,label] of [['family','Histórico familiar'],['allergies','Alergias'],['notes','Observações']]){
+  const val=byId(key).value.trim();if(val)extra.push(label+': '+val);
+ }
+ if(extra.length)data.conferir=extra.join('\n');
+ if(!id){const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+ const h=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');id=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-')}
+ return {envio:id,ficha:data};
+}
+async function deliver(copy){
+ if(!form.reportValidity())return;
+ try{
+ const data=make(),message='FICHA DE ERGOMETRIA\n'+JSON.stringify(data);
+ if(local && !copy){
+ const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ if(!response.ok)throw Error(await response.text()||'A fila não respondeu.');
+ byId('status').textContent='Ficha recebida na fila do PC.';return;
+ }
+ if(!copy && navigator.share){await navigator.share({text:message});byId('status').textContent='Compartilhamento concluído.';return}
+ try{await navigator.clipboard.writeText(message);byId('status').textContent='Mensagem copiada. Cole na conversa do WhatsApp.'}
+ catch{byId('manual').hidden=false;const area=byId('manual').querySelector('textarea');area.value=message;area.focus();area.select()}
+ }catch(err){if(err.name!=='AbortError')byId('status').textContent=err.message}
+}
+form.onsubmit=e=>{e.preventDefault();deliver(false)};byId('copy').onclick=()=>deliver(true);
+</script></body></html>
